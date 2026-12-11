@@ -1,18 +1,59 @@
+
+from database.connection import conectar
 from datetime import datetime
 
-data = input("Data (dd/mm/aaaa): ")
+def agendar_consulta():
+    cpf = input("CPF do paciente: ")
+    crm = input("CRM do médico: ")
+    data = input("Data (dd/mm/aaaa): ")
+    hora = input("Horário (HH:MM): ")
 
-data_consulta = datetime.strptime(data, "%d/%m/%Y")
+    try:
+        datetime.strptime(data, "%d/%m/%Y")
+        datetime.strptime(hora, "%H:%M")
+    except ValueError:
+        print("Data ou horário inválido!")
+        return
 
-if data_consulta < datetime.now():
-    print("Não é possível agendar consulta no passado")
-    return
-#
-cursor.execute(
-    "SELECT * FROM pacientes WHERE cpf=?",
-    (cpf,)
-)
+    conn = conectar()
+    cursor = conn.cursor()
 
-if not cursor.fetchone():
-    print("Paciente não encontrado")
-    return
+    cursor.execute(
+        "SELECT cpf FROM pacientes WHERE cpf = ?", (cpf,)
+    )
+
+    if not cursor.fetchone():
+        print("Paciente não encontrado!")
+        conn.close()
+        return
+
+    cursor.execute(
+        "SELECT crm FROM medicos WHERE crm = ?", (crm,)
+    )
+
+    if not cursor.fetchone():
+        print("Médico não encontrado!")
+        conn.close()
+        return
+
+    cursor.execute("""
+        SELECT id FROM consultas
+        WHERE crm_medico = ? AND data = ? AND hora = ?
+        AND status != 'Cancelado'
+    """, (crm, data, hora))
+
+    if cursor.fetchone():
+        print("Horário indisponível!")
+        conn.close()
+        return
+
+    cursor.execute("""
+        INSERT INTO consultas
+        (cpf_paciente, crm_medico, data, hora, status)
+        VALUES (?, ?, ?, ?, 'Agendado')
+    """, (cpf, crm, data, hora))
+
+    conn.commit()
+    conn.close()
+
+    print("Consulta agendada com sucesso!")
